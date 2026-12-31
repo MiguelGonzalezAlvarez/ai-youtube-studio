@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -564,6 +563,18 @@ def _render_line_chart(
         draw.text((px - (lb[2] - lb[0]) // 2, inner_b + 12), lbl, font=label_font, fill=theme.text_muted)
 
 
+def _split_vs_pair(text: str) -> tuple[str, str] | None:
+    """Split an 'X vs Y' bullet in O(n) without regex backtracking."""
+    tokens = text.split()
+    for idx in range(1, len(tokens) - 1):
+        if tokens[idx].lower() in {"vs", "vs."}:
+            lhs = " ".join(tokens[:idx]).strip()
+            rhs = " ".join(tokens[idx + 1 :]).strip()
+            if lhs and rhs:
+                return (lhs, rhs)
+    return None
+
+
 def _render_comparison(
     draw: ImageDraw.ImageDraw,
     w: int,
@@ -586,17 +597,15 @@ def _render_comparison(
     ]
     left_items: list[str] = []
     right_items: list[str] = []
-    has_vs_pairs = any(re.search(r"\s+vs\.?\s+", b, flags=re.IGNORECASE) for b in bullets)
-    if has_vs_pairs:
-        for b in bullets:
-            parts = re.split(r"\s+vs\.?\s+", b, maxsplit=1, flags=re.IGNORECASE)
-            if len(parts) == 2:
-                lhs = parts[0].strip()
-                rhs = parts[1].strip()
-                left_items.append(lhs[0].upper() + lhs[1:] if lhs else lhs)
-                right_items.append(rhs[0].upper() + rhs[1:] if rhs else rhs)
+    parsed_pairs = [_split_vs_pair(b) for b in bullets]
+    if any(pair is not None for pair in parsed_pairs):
+        for bullet, pair in zip(bullets, parsed_pairs, strict=True):
+            if pair is not None:
+                lhs, rhs = pair
+                left_items.append(lhs[0].upper() + lhs[1:])
+                right_items.append(rhs[0].upper() + rhs[1:])
             else:
-                right_items.append(b.strip())
+                right_items.append(bullet.strip())
     else:
         mid = max(1, len(bullets) // 2)
         left_items = bullets[:mid]

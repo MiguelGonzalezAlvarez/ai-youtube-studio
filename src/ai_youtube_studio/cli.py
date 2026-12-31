@@ -8,10 +8,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from ai_youtube_studio.agentic_loop import build_strategy_for_iteration, run_improvement_loop
-from ai_youtube_studio.pipeline import run_pipeline
-from ai_youtube_studio.schemas import PipelineManifest, ProjectSpec, VisualStyle
-from ai_youtube_studio.stages.clipper import run_shorts_stage
+from ai_youtube_studio.schemas import PipelineManifest, ProjectSpec, StrategyProfile, VisualStyle
 from ai_youtube_studio.stages.repurpose import breakdown_video, repurpose_post_to_idea
 
 
@@ -27,7 +24,7 @@ def _default_catalog_path() -> Path:
 
 
 def _cmd_init(args: argparse.Namespace) -> int:
-    strategy, _ = build_strategy_for_iteration(args.preset)
+    strategy = _strategy_for_preset(args.preset)
     spec = ProjectSpec(
         project_id=args.project_id,
         topic=args.topic,
@@ -49,6 +46,13 @@ def _cmd_init(args: argparse.Namespace) -> int:
     return 0
 
 
+def _strategy_for_preset(preset: int) -> StrategyProfile:
+    from ai_youtube_studio.agentic_loop import build_strategy_for_iteration
+
+    strategy, _ = build_strategy_for_iteration(preset)
+    return strategy
+
+
 def _load_project_from_args(args: argparse.Namespace) -> ProjectSpec:
     if args.config:
         raw = json.loads(Path(args.config).read_text(encoding="utf-8"))
@@ -57,7 +61,7 @@ def _load_project_from_args(args: argparse.Namespace) -> ProjectSpec:
             spec = spec.model_copy(update={"output_dir": args.output_dir})
         return spec
 
-    strategy, _ = build_strategy_for_iteration(args.preset)
+    strategy = _strategy_for_preset(args.preset)
     if args.style:
         strategy = strategy.model_copy(update={"visual_style": VisualStyle(args.style)})
     if args.shorts:
@@ -81,6 +85,8 @@ def _load_project_from_args(args: argparse.Namespace) -> ProjectSpec:
 
 
 def _cmd_generate(args: argparse.Namespace) -> int:
+    from ai_youtube_studio.pipeline import run_pipeline
+
     spec = _load_project_from_args(args)
     manifest = run_pipeline(spec)
     print(f"OK | run_id={manifest.run_id}")
@@ -93,6 +99,8 @@ def _cmd_generate(args: argparse.Namespace) -> int:
 
 
 def _cmd_loop(args: argparse.Namespace) -> int:
+    from ai_youtube_studio.agentic_loop import run_improvement_loop
+
     spec = _load_project_from_args(args)
     records = run_improvement_loop(spec, iterations=args.iterations, record_git=True)
     print("Iter | Estrategia          | Score | Delta | Weaknesses")
@@ -125,7 +133,10 @@ def _cmd_analyze_tools(args: argparse.Namespace) -> int:
         name = str(entry.get("name", ""))
         stage = str(entry.get("pipeline_stage", ""))
         fit = entry.get("score_fit", "?")
-        print(f"{decision:<14} | fit={fit:<3} | {stage:<14} | {name}")
+        repo = str(entry.get("owner_repo", ""))
+        stars = entry.get("stars_verified", "")
+        meta = f" ({repo}, {stars}★)" if repo else ""
+        print(f"{decision:<14} | fit={fit:<3} | {stage:<14} | {name}{meta}")
     print("-" * 78)
     print("Resumen:", ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
 
@@ -169,6 +180,8 @@ def _cmd_breakdown(args: argparse.Namespace) -> int:
 
 
 def _cmd_shorts(args: argparse.Namespace) -> int:
+    from ai_youtube_studio.stages.clipper import run_shorts_stage
+
     manifest_path = Path(args.manifest)
     manifest = PipelineManifest.model_validate(json.loads(manifest_path.read_text(encoding="utf-8")))
     out_dir = Path(args.output_dir) if args.output_dir else manifest_path.parent

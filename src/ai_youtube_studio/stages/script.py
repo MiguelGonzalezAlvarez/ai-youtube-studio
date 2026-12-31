@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from ai_youtube_studio.schemas import (
@@ -30,6 +31,60 @@ def _estimate_duration(narration: str, min_s: float = 4.5, max_s: float = 12.0) 
     return round(max(min_s, min(max_s, words / 2.45 + 0.8)), 2)
 
 
+_DANGLING_WORDS = {
+    "a",
+    "al",
+    "con",
+    "de",
+    "del",
+    "el",
+    "en",
+    "la",
+    "o",
+    "para",
+    "por",
+    "un",
+    "una",
+    "y",
+    "and",
+    "for",
+    "in",
+    "of",
+    "or",
+    "the",
+    "to",
+    "with",
+}
+
+
+def _truncate_words(text: str, max_len: int) -> str:
+    """Truncate text cleanly on a word boundary without dangling prepositions."""
+    stripped = text.strip()
+    if len(stripped) <= max_len:
+        return stripped
+    is_question = stripped.endswith("?")
+    budget = max_len - 1 if is_question else max_len
+    cut = stripped[:budget].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    words = cut.split()
+    while len(words) > 2 and words[-1].lower() in _DANGLING_WORDS:
+        words.pop()
+    result = " ".join(words) if words else stripped[:budget].rstrip()
+    return f"{result}?" if is_question and not result.endswith("?") else result
+
+
+def _normalize_topic_phrase(topic: str, language: str) -> str:
+    """Strip leading question/verb prefixes so interpolated narration reads naturally."""
+    cleaned = topic.strip().rstrip(".!?")
+    if language.startswith("es"):
+        cleaned = re.sub(r"^(?:¿\s*)?(?:c[oó]mo|gu[ií]a(?:\s+para)?)\s+", "", cleaned, flags=re.IGNORECASE)
+    else:
+        cleaned = re.sub(r"^(?:how\s+to|guide\s+to)\s+", "", cleaned, flags=re.IGNORECASE)
+    cleaned = cleaned.strip()
+    if len(cleaned) >= 2 and cleaned[0].isupper() and cleaned[1].islower():
+        cleaned = cleaned[0].lower() + cleaned[1:]
+    return cleaned or topic.strip().rstrip(".!?")
+
+
 def run_script_stage(project: ProjectSpec, idea: IdeaBrief) -> VideoScript:
     """Build a multi-scene VideoScript tailored to ProjectSpec.strategy."""
     strategy = project.strategy
@@ -49,12 +104,13 @@ def run_script_stage(project: ProjectSpec, idea: IdeaBrief) -> VideoScript:
             if strategy.include_kinetic_typography
             else [idea.angle[:42]]
         )
+        topic_phrase = _normalize_topic_phrase(project.topic, lang)
         scenes.append(
             SceneSpec(
                 scene_id="scene_01_hook",
                 order=1,
                 role="hook",
-                headline=idea.working_title[:68],
+                headline=_truncate_words(idea.working_title, 68),
                 narration=idea.hook_line,
                 visual_type=SceneVisualType.TITLE_CARD,
                 visual_cue="Entrada con titular de alto contraste y subtítulo animado.",
@@ -154,7 +210,7 @@ def run_script_stage(project: ProjectSpec, idea: IdeaBrief) -> VideoScript:
         ]
 
         narration_templates_es = [
-            f"Cuando intentas escalar {project.topic} a mano, cada vídeo consume horas en tareas repetitivas.",
+            f"Cuando intentas {topic_phrase} a mano, cada vídeo consume horas en tareas repetitivas.",
             "Al dividir el flujo en fases medibles, el tiempo baja de tres horas a solo unos minutos por vídeo.",
             "Cada fase habla con contratos estrictos en Pydantic, así puedes cambiar motores sin romper el pipeline.",
             "Entre la primera y la tercera iteración añadimos gráficos, recorte de silencios, ducking y subtítulos.",
@@ -210,12 +266,13 @@ def run_script_stage(project: ProjectSpec, idea: IdeaBrief) -> VideoScript:
             )
         )
     else:
+        topic_phrase = _normalize_topic_phrase(project.topic, lang)
         scenes.append(
             SceneSpec(
                 scene_id="scene_01_hook",
                 order=1,
                 role="hook",
-                headline=idea.working_title[:68],
+                headline=_truncate_words(idea.working_title, 68),
                 narration=idea.hook_line,
                 visual_type=SceneVisualType.TITLE_CARD,
                 visual_cue="Bold high-contrast title reveal with animated subtitle.",
@@ -231,7 +288,7 @@ def run_script_stage(project: ProjectSpec, idea: IdeaBrief) -> VideoScript:
                 "Why Manual Workflows Stall",
                 SceneVisualType.KINETIC_BULLETS,
                 "Sequential pain-point cards with motion accents.",
-                f"Scaling {project.topic} manually burns hours on repetitive editing and audio leveling.",
+                f"Trying to {topic_phrase} manually burns hours on repetitive editing and audio leveling.",
                 ["Fragmented scripts", "Manual subtitle timing", "No quality telemetry"],
                 [],
                 72.0,

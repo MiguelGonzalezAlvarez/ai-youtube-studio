@@ -59,47 +59,69 @@ def _extract_tags(topic: str, language: str) -> list[str]:
     return tags
 
 
+def _normalize_topic_phrase(topic: str, language: str) -> str:
+    """Normalize a topic phrase for natural interpolation into titles and hooks."""
+    cleaned = topic.strip().rstrip(".!?")
+    if language.startswith("es"):
+        cleaned = re.sub(r"^(?:¿\s*)?(?:c[oó]mo|gu[ií]a(?:\s+para)?)\s+", "", cleaned, flags=re.IGNORECASE)
+    else:
+        cleaned = re.sub(r"^(?:how\s+to|guide\s+to)\s+", "", cleaned, flags=re.IGNORECASE)
+    cleaned = cleaned.strip()
+    if len(cleaned) >= 2 and cleaned[0].isupper() and cleaned[1].islower():
+        # Preserve well-known brand/tool names only if needed; lowercase ordinary verbs/nouns.
+        cleaned = cleaned[0].lower() + cleaned[1:]
+    return cleaned or topic.strip().rstrip(".!?")
+
+
+def _truncate_words(text: str, max_len: int) -> str:
+    """Truncate text cleanly on a word boundary."""
+    stripped = text.strip()
+    if len(stripped) <= max_len:
+        return stripped
+    cut = stripped[:max_len].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return (cut if len(cut) >= max_len // 2 else stripped[:max_len].rstrip()) + "..."
+
+
 def _build_hook(topic: str, hook_style: str, language: str) -> str:
+    phrase = _normalize_topic_phrase(topic, language)
     if language.startswith("es"):
         if hook_style == "contrarian_data":
             return (
-                f"El 80% sigue produciendo vídeos manualmente, pero con {topic} "
-                "puedes pasar de una idea a un vídeo publicado en minutos."
+                f"El 80% sigue editando manualmente, pero este enfoque para {phrase} "
+                "te permite pasar de una idea a un vídeo publicado en minutos."
             )
         if hook_style == "question_stat":
             return (
-                f"¿Y si pudieras automatizar el 75% de tu canal usando {topic} "
+                f"¿Y si pudieras ahorrar el 75% del tiempo al {phrase} "
                 "sin pagar suscripciones ni editar frame a frame?"
             )
-        return f"Hoy vemos paso a paso cómo dominar {topic} con un flujo real y reproducible."
+        return f"Hoy vemos paso a paso cómo {phrase} con un flujo real y reproducible."
     if hook_style == "contrarian_data":
         return (
-            f"80% of creators still assemble every frame by hand, while {topic} "
+            f"80% of creators still assemble every frame by hand, while this approach to {phrase} "
             "turns a raw thesis into a finished video pipeline."
         )
     if hook_style == "question_stat":
         return (
-            f"What if {topic} could automate 75% of your YouTube production workflow "
+            f"What if you could cut 75% of the manual effort to {phrase} "
             "with zero paid APIs?"
         )
-    return f"Here is a practical, reproducible breakdown of {topic}."
+    return f"Here is a practical, reproducible breakdown to {phrase}."
 
 
 def _build_title(topic: str, hook_style: str, language: str) -> str:
-    clean_topic = topic.strip().rstrip(".!?")
-    if len(clean_topic) > 70:
-        clean_topic = clean_topic[:67].rstrip() + "..."
+    phrase = _truncate_words(_normalize_topic_phrase(topic, language), 60)
     if language.startswith("es"):
         if hook_style == "contrarian_data":
-            return f"La verdad sobre {clean_topic}: flujo real en 7 fases"
+            return f"El flujo real para {phrase}"
         if hook_style == "question_stat":
-            return f"¿Cómo automatizar {clean_topic} con IA open-source?"
-        return f"Guía práctica: {clean_topic}"
+            return f"¿Cómo {phrase}?"
+        return f"Guía práctica: {phrase}"
     if hook_style == "contrarian_data":
-        return f"Why {clean_topic} Changes Automated Video Production"
+        return f"The Real Workflow to {phrase}"
     if hook_style == "question_stat":
-        return f"Can You Automate {clean_topic} With Open-Source AI?"
-    return f"Practical Guide: {clean_topic}"
+        return f"How to {phrase}?"
+    return f"Practical Guide: {phrase}"
 
 
 def run_idea_stage(project: ProjectSpec) -> IdeaBrief:

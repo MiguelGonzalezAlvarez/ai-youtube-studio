@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from ai_youtube_studio.schemas import (
     DataPoint,
     IdeaBrief,
@@ -11,6 +13,8 @@ from ai_youtube_studio.schemas import (
     VideoScript,
     VisualStyle,
 )
+
+SceneRole = Literal["hook", "context", "insight", "data", "comparison", "proof", "cta"]
 
 _PALETTES: dict[VisualStyle, list[str]] = {
     VisualStyle.VOX_EXPLAINER: ["#F59E0B", "#38BDF8", "#10B981", "#F43F5E", "#A78BFA", "#22D3EE"],
@@ -61,7 +65,7 @@ def run_script_stage(project: ProjectSpec, idea: IdeaBrief) -> VideoScript:
             )
         )
 
-        blueprint_es: list[tuple[str, str, SceneVisualType, str, list[str], list[DataPoint], float]] = [
+        blueprint_es: list[tuple[SceneRole, str, SceneVisualType, str, list[str], list[DataPoint], float]] = [
             (
                 "context",
                 "Por qué falla el enfoque manual",
@@ -168,7 +172,7 @@ def run_script_stage(project: ProjectSpec, idea: IdeaBrief) -> VideoScript:
                 SceneSpec(
                     scene_id=f"scene_{i + 2:02d}_{role}",
                     order=i + 2,
-                    role=role,  # type: ignore[arg-type]
+                    role=role,
                     headline=headline,
                     narration=narration,
                     visual_type=vtype,
@@ -221,7 +225,7 @@ def run_script_stage(project: ProjectSpec, idea: IdeaBrief) -> VideoScript:
                 highlight_score=95.0,
             )
         )
-        blueprint_en: list[tuple[str, str, SceneVisualType, str, str, list[str], list[DataPoint], float]] = [
+        blueprint_en: list[tuple[SceneRole, str, SceneVisualType, str, str, list[str], list[DataPoint], float]] = [
             (
                 "context",
                 "Why Manual Workflows Stall",
@@ -301,7 +305,7 @@ def run_script_stage(project: ProjectSpec, idea: IdeaBrief) -> VideoScript:
                 SceneSpec(
                     scene_id=f"scene_{i + 2:02d}_{role}",
                     order=i + 2,
-                    role=role,  # type: ignore[arg-type]
+                    role=role,
                     headline=headline,
                     narration=narration,
                     visual_type=vtype,

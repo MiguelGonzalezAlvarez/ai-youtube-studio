@@ -102,7 +102,7 @@ def run_script_stage(project: ProjectSpec, idea: IdeaBrief) -> VideoScript:
         hook_bullets = (
             ["7 fases", "Open-source", "0 APIs obligatorias"]
             if strategy.include_kinetic_typography
-            else [idea.angle[:42]]
+            else [_truncate_words(idea.angle, 48)]
         )
         topic_phrase = _normalize_topic_phrase(project.topic, lang)
         scenes.append(

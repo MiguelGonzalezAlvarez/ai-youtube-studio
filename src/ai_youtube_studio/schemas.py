@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from enum import Enum
+from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 def utc_now_iso() -> str:
     """Return an ISO-8601 UTC timestamp string."""
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 class StrictModel(BaseModel):
@@ -20,7 +20,7 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
 
-class PipelineStageName(str, Enum):
+class PipelineStageName(StrEnum):
     IDEA = "idea"
     SCRIPT = "script"
     ANIMATION = "animation"
@@ -32,14 +32,14 @@ class PipelineStageName(str, Enum):
     BREAKDOWN = "breakdown"
 
 
-class VisualStyle(str, Enum):
+class VisualStyle(StrEnum):
     VOX_EXPLAINER = "vox_explainer"
     DARK_MINIMAL = "dark_minimal"
     DATA_STORY = "data_story"
     KINETIC_EDITORIAL = "kinetic_editorial"
 
 
-class SceneVisualType(str, Enum):
+class SceneVisualType(StrEnum):
     TITLE_CARD = "title_card"
     KINETIC_BULLETS = "kinetic_bullets"
     BAR_CHART = "bar_chart"
@@ -50,7 +50,7 @@ class SceneVisualType(str, Enum):
     OUTRO_CTA = "outro_cta"
 
 
-class TransitionType(str, Enum):
+class TransitionType(StrEnum):
     CUT = "cut"
     CROSSFADE = "crossfade"
     SLIDE_LEFT = "slide_left"

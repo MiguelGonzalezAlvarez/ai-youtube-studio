@@ -322,16 +322,44 @@ def run_editing_stage(
             "[aout]",
             "-t",
             f"{final_video_dur:.3f}",
+            "-ar",
+            "48000",
             "-c:a",
             "pcm_s16le",
             str(mixed_audio),
         ]
     )
 
-    # 4. Burn high-contrast ASS subtitles when enabled and mux final H.264/AAC MP4.
+    # 4. Save clean un-subtitled master (used by 9:16 Shorts clipper to prevent double captions).
+    clean_mp4 = edit_dir / "final_video_clean.mp4"
+    run_ffmpeg(
+        [
+            "-i",
+            str(active_video),
+            "-i",
+            str(mixed_audio),
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0",
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-ar",
+            "48000",
+            "-b:a",
+            "192k",
+            "-shortest",
+            "-movflags",
+            "+faststart",
+            str(clean_mp4),
+        ]
+    )
+
+    # 5. Burn high-contrast ASS subtitles when enabled and mux final H.264/AAC MP4.
     final_mp4 = edit_dir / "final_video.mp4"
     subtitles_burned = False
-    vf_args: list[str] = []
     if strategy.burn_subtitles and active_cues:
         ass_path = edit_dir / "subtitles.ass"
         write_ass_subtitles(
@@ -340,38 +368,34 @@ def run_editing_stage(
             play_res_x=project.width,
             play_res_y=project.height,
         )
-        vf_args = ["-vf", f"ass={escape_filter_path(ass_path)}"]
+        run_ffmpeg(
+            [
+                "-i",
+                str(clean_mp4),
+                "-vf",
+                f"ass={escape_filter_path(ass_path)}",
+                "-map",
+                "0:v:0",
+                "-map",
+                "0:a:0",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "20",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "copy",
+                "-movflags",
+                "+faststart",
+                str(final_mp4),
+            ]
+        )
         subtitles_burned = True
-
-    run_ffmpeg(
-        [
-            "-i",
-            str(active_video),
-            "-i",
-            str(mixed_audio),
-            *vf_args,
-            "-map",
-            "0:v:0",
-            "-map",
-            "1:a:0",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "veryfast",
-            "-crf",
-            "20",
-            "-pix_fmt",
-            "yuv420p",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "192k",
-            "-shortest",
-            "-movflags",
-            "+faststart",
-            str(final_mp4),
-        ]
-    )
+    else:
+        run_ffmpeg(["-i", str(clean_mp4), "-c", "copy", "-movflags", "+faststart", str(final_mp4)])
 
     probe = probe_media(final_mp4)
     measured_lufs = measure_integrated_lufs(final_mp4, target_lufs=strategy.target_lufs)

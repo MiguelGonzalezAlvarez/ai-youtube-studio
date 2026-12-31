@@ -162,7 +162,9 @@ def run_shorts_stage(
     """Generate vertical 9:16 (1080x1920) captioned Shorts from top-scoring scenes."""
     shorts_dir = work_dir / "shorts"
     shorts_dir.mkdir(parents=True, exist_ok=True)
-    source_video = Path(edit_result.video_path)
+    raw_video = Path(edit_result.video_path)
+    clean_candidate = raw_video.with_name("final_video_clean.mp4")
+    source_video = clean_candidate if clean_candidate.is_file() else raw_video
     selected = _select_candidate_scenes(
         script,
         voiceover,
@@ -260,6 +262,8 @@ def run_shorts_stage(
                 "yuv420p",
                 "-c:a",
                 "aac",
+                "-ar",
+                "48000",
                 "-b:a",
                 "160k",
                 "-movflags",

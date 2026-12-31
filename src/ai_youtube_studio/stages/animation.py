@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -317,10 +318,11 @@ def _render_title_card(
         max_lines=3,
     )
     pad_x = int(w * 0.055)
-    sub_ease = _ease_out_cubic((t_norm - 0.12) / 0.25) if kinetic else 1.0
+    sub_ease = _ease_out_cubic((t_norm - 0.10) / 0.22) if kinetic else 1.0
     sub_font = _get_font("regular", max(18, int(h * 0.033)))
-    sub_lines = _wrap_text(draw, scene.visual_cue, sub_font, max_width=int(w * 0.72), max_lines=2)
-    alpha = int(255 * (0.2 + 0.8 * sub_ease))
+    sub_copy = scene.bullet_points[0] if scene.bullet_points else "Guía práctica paso a paso · Open Source"
+    sub_lines = _wrap_text(draw, sub_copy, sub_font, max_width=int(w * 0.72), max_lines=2)
+    alpha = int(255 * (0.25 + 0.75 * sub_ease))
     y += int(h * 0.025)
     for line in sub_lines:
         draw.text((pad_x, y), line, font=sub_font, fill=(*theme.text_muted[:3], alpha))
@@ -348,7 +350,7 @@ def _render_bullets(
 ) -> None:
     y = _draw_headline(draw, w, h, scene.headline, theme, accent, t_norm, kinetic, y_ratio=0.17, font_scale=0.062)
     pad_x = int(w * 0.055)
-    items = scene.bullet_points[:4] if scene.bullet_points else [scene.visual_cue]
+    items = scene.bullet_points[:4] if scene.bullet_points else [scene.narration[:110]]
     available_h = max(120, bottom_limit_y - (y + int(h * 0.035)))
     slot_h = min(int(h * 0.125), available_h // max(1, len(items)))
     card_h = max(48, slot_h - int(h * 0.018))
@@ -579,13 +581,26 @@ def _render_comparison(
     card_w = (w - 2 * pad_x - gap) // 2
     card_top = y + int(h * 0.035)
     card_bottom = bottom_limit_y
-    bullets = scene.bullet_points if len(scene.bullet_points) >= 2 else [
-        "Proceso manual lento y repetitivo",
-        "Pipeline automatizado y medible",
+    bullets = scene.bullet_points if scene.bullet_points else [
+        "Proceso manual lento vs Pipeline automatizado y medible",
     ]
-    mid = max(1, len(bullets) // 2)
-    left_items = bullets[:mid]
-    right_items = bullets[mid:]
+    left_items: list[str] = []
+    right_items: list[str] = []
+    has_vs_pairs = any(re.search(r"\s+vs\.?\s+", b, flags=re.IGNORECASE) for b in bullets)
+    if has_vs_pairs:
+        for b in bullets:
+            parts = re.split(r"\s+vs\.?\s+", b, maxsplit=1, flags=re.IGNORECASE)
+            if len(parts) == 2:
+                lhs = parts[0].strip()
+                rhs = parts[1].strip()
+                left_items.append(lhs[0].upper() + lhs[1:] if lhs else lhs)
+                right_items.append(rhs[0].upper() + rhs[1:] if rhs else rhs)
+            else:
+                right_items.append(b.strip())
+    else:
+        mid = max(1, len(bullets) // 2)
+        left_items = bullets[:mid]
+        right_items = bullets[mid:]
 
     header_font = _get_font("black", max(18, int(h * 0.032)))
     body_font = _get_font("regular", max(16, int(h * 0.029)))
@@ -593,9 +608,10 @@ def _render_comparison(
     for side_idx, (title, items, col) in enumerate(
         [("ANTES", left_items, (248, 113, 113, 255)), ("AHORA", right_items, theme.highlight)]
     ):
-        ease = _ease_out_cubic((t_norm - side_idx * 0.14) / 0.28) if kinetic else 1.0
+        ease = _ease_out_cubic((t_norm - side_idx * 0.08) / 0.20) if kinetic else 1.0
+        alpha = int(255 * max(0.0, ease))
         x0 = pad_x + side_idx * (card_w + gap)
-        y_off = int((1.0 - ease) * h * 0.04)
+        y_off = int((1.0 - ease) * h * 0.03)
         draw.rounded_rectangle(
             [x0, card_top + y_off, x0 + card_w, card_bottom + y_off],
             radius=20,
@@ -608,14 +624,14 @@ def _render_comparison(
             radius=999,
             fill=(*col[:3], int(235 * ease)),
         )
-        draw.text((x0 + 46, card_top + y_off + 31), title, font=header_font, fill=(15, 23, 42, 255))
+        draw.text((x0 + 46, card_top + y_off + 31), title, font=header_font, fill=(15, 23, 42, alpha))
 
-        ty = card_top + y_off + 92
-        for item in items[:3]:
+        ty = card_top + y_off + 96
+        for item in items[:4]:
             for line in _wrap_text(draw, f"• {item}", body_font, max_width=card_w - 54, max_lines=2):
-                draw.text((x0 + 26, ty), line, font=body_font, fill=theme.text_primary)
+                draw.text((x0 + 26, ty), line, font=body_font, fill=(*theme.text_primary[:3], alpha))
                 ty += int(h * 0.043)
-            ty += int(h * 0.018)
+            ty += int(h * 0.022)
 
 
 def _render_quote(
@@ -651,7 +667,8 @@ def _render_quote(
         y += int(h * 0.068)
 
     attr_font = _get_font("mono", max(14, int(h * 0.022)))
-    draw.text((pad_x + 56, bottom_limit_y - 46), f"— {scene.visual_cue[:58]}", font=attr_font, fill=accent)
+    attr_copy = scene.bullet_points[1][:58] if len(scene.bullet_points) > 1 else scene.headline[:58]
+    draw.text((pad_x + 56, bottom_limit_y - 46), f"— {attr_copy}", font=attr_font, fill=accent)
 
 
 def _render_timeline(
@@ -666,18 +683,20 @@ def _render_timeline(
     bottom_limit_y: int,
 ) -> None:
     y = _draw_headline(draw, w, h, scene.headline, theme, accent, t_norm, kinetic, y_ratio=0.17, font_scale=0.058)
-    pad_x = int(w * 0.08)
-    rail_y = int((y + bottom_limit_y) * 0.48)
+    edge_margin = max(36, int(w * 0.04))
     steps = scene.bullet_points[:4] if scene.bullet_points else ["Idea", "Guion", "Render", "Publicar"]
     count = max(2, len(steps))
+    card_w = min(290, max(190, int((w - 2 * edge_margin - 28 * (count - 1)) / count)))
+    card_h = 92
+    pad_x = max(int(w * 0.12), edge_margin + card_w // 2)
+    rail_y = int((y + bottom_limit_y) * 0.48)
 
     draw.line([(pad_x, rail_y), (w - pad_x, rail_y)], fill=(255, 255, 255, 48), width=6)
-    prog_x = int(pad_x + (w - 2 * pad_x) * _ease_out_cubic(t_norm / 0.72))
+    prog_x = int(pad_x + (w - 2 * pad_x) * _ease_out_cubic(t_norm / 0.60))
     draw.line([(pad_x, rail_y), (prog_x, rail_y)], fill=theme.highlight, width=6)
 
     label_font = _get_font("bold", max(15, int(h * 0.025)))
     idx_font = _get_font("black", max(16, int(h * 0.026)))
-    card_w = min(220, int((w - 2 * pad_x) / count * 0.88))
 
     for i, step in enumerate(steps):
         sx = int(pad_x + (w - 2 * pad_x) * (i / (count - 1)))
@@ -689,21 +708,31 @@ def _render_timeline(
             outline=(*accent, 255) if not active else theme.highlight,
             width=3,
         )
-        draw.text((sx - 7, rail_y - 14), f"{i + 1}", font=idx_font, fill=theme.chip_text if active else theme.text_primary)
-        top_y = rail_y + 42 if i % 2 == 0 else rail_y - 122
+        nb = draw.textbbox((0, 0), f"{i + 1}", font=idx_font)
+        draw.text(
+            (sx - (nb[2] - nb[0]) // 2, rail_y - (nb[3] - nb[1]) // 2 - 2),
+            f"{i + 1}",
+            font=idx_font,
+            fill=theme.chip_text if active else theme.text_primary,
+        )
+        top_y = rail_y + 42 if i % 2 == 0 else rail_y - (card_h + 42)
+        card_left = max(edge_margin, min(w - edge_margin - card_w, sx - card_w // 2))
+        card_right = card_left + card_w
+        card_cx = (card_left + card_right) // 2
         draw.rounded_rectangle(
-            [sx - card_w // 2, top_y, sx + card_w // 2, top_y + 78],
+            [card_left, top_y, card_right, top_y + card_h],
             radius=12,
             fill=theme.card,
             outline=theme.highlight if active else theme.card_border,
             width=2,
         )
-        lines = _wrap_text(draw, step, label_font, max_width=card_w - 22, max_lines=2)
-        ty = top_y + 14
+        lines = _wrap_text(draw, step, label_font, max_width=card_w - 28, max_lines=2)
+        line_h = int(h * 0.032)
+        ty = top_y + max(12, (card_h - len(lines) * line_h) // 2)
         for ln in lines:
             lb = draw.textbbox((0, 0), ln, font=label_font)
-            draw.text((sx - (lb[2] - lb[0]) // 2, ty), ln, font=label_font, fill=theme.text_primary)
-            ty += int(h * 0.03)
+            draw.text((card_cx - (lb[2] - lb[0]) // 2, ty), ln, font=label_font, fill=theme.text_primary)
+            ty += line_h
 
 
 def _render_outro_cta(
@@ -747,7 +776,8 @@ def _render_outro_cta(
 
     info_font = _get_font("regular", max(18, int(h * 0.03)))
     sub_y = by + btn_h + int(h * 0.04)
-    for line in _wrap_text(draw, scene.visual_cue, info_font, max_width=int(w * 0.78), max_lines=2):
+    cta_sub = scene.bullet_points[0] if scene.bullet_points else "Código abierto · Linux headless · 0 APIs obligatorias"
+    for line in _wrap_text(draw, cta_sub, info_font, max_width=int(w * 0.78), max_lines=2):
         draw.text((pad_x, sub_y), line, font=info_font, fill=theme.text_muted)
         sub_y += int(h * 0.045)
 
